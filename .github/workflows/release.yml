@@ -1,0 +1,38 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build release binary
+        run: swift build -c release --product live-photo
+      - name: Package release assets
+        id: package
+        run: |
+          version="${GITHUB_REF_NAME}"
+          arch="$(uname -m)"
+          staging="dist/live-photo-${version}-macos-${arch}"
+          mkdir -p "$staging"
+          cp .build/release/live-photo "$staging/"
+          cp README.md "$staging/"
+          tar -czf "${staging}.tar.gz" -C dist "$(basename "$staging")"
+          shasum -a 256 "${staging}.tar.gz" > "${staging}.sha256"
+          echo "archive=${staging}.tar.gz" >> "$GITHUB_OUTPUT"
+          echo "checksum=${staging}.sha256" >> "$GITHUB_OUTPUT"
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ steps.package.outputs.archive }}
+            ${{ steps.package.outputs.checksum }}
+          fail_on_unmatched_files: true
+          generate_release_notes: true
